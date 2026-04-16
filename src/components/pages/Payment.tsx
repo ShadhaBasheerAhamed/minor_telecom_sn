@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { DollarSign, TrendingUp, Search, Eye, Download } from 'lucide-react';
+import { DollarSign, TrendingUp, Search, Eye, Download, Plus } from 'lucide-react';
 import type { DataSource } from '../../App';
 import { ViewPaymentModal } from '../modals/ViewPaymentModal';
+import { PaymentModal } from '../modals/PaymentModal';
+import { DeleteConfirmModal } from '../modals/DeleteConfirmModal';
+import { useDataStore } from '../../lib/dataStore';
 
 interface PaymentProps {
   dataSource: DataSource;
@@ -20,21 +23,15 @@ export interface Payment {
   method: string;
 }
 
-const mockPayments: Payment[] = [
-  { id: 'P001', invoiceId: 'INV-001', userId: 'C001', userName: 'John Doe', amount: 5000, date: '2024-11-10', status: 'Paid', source: 'BSNL', method: 'UPI' },
-  { id: 'P002', invoiceId: 'INV-002', userId: 'C002', userName: 'Jane Smith', amount: 3000, date: '2024-11-09', status: 'Paid', source: 'RMAX', method: 'Card' },
-  { id: 'P003', invoiceId: 'INV-003', userId: 'C003', userName: 'Mike Johnson', amount: 7500, date: '2024-11-08', status: 'Pending', source: 'BSNL', method: 'Net Banking' },
-  { id: 'P004', invoiceId: 'INV-004', userId: 'C004', userName: 'Sarah Williams', amount: 4200, date: '2024-11-07', status: 'Paid', source: 'RMAX', method: 'UPI' },
-  { id: 'P005', invoiceId: 'INV-005', userId: 'C005', userName: 'David Brown', amount: 6800, date: '2024-11-06', status: 'Failed', source: 'BSNL', method: 'Card' },
-];
-
 export function Payment({ dataSource, theme }: PaymentProps) {
   const isDark = theme === 'dark';
-  const [payments] = useState<Payment[]>(mockPayments);
+  const { payments, setPayments, syncInsert, syncDelete } = useDataStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('All');
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [viewModalOpen, setViewModalOpen] = useState(false);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   const filteredPayments = payments.filter(payment => {
     const matchesSearch = payment.userName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -44,23 +41,90 @@ export function Payment({ dataSource, theme }: PaymentProps) {
     return matchesSearch && matchesStatus && matchesSource;
   });
 
-  const totalTransaction = payments.filter(p => 
-    (dataSource === 'All' || p.source === dataSource)
-  ).length;
-  
-  const totalProfit = payments
-    .filter(p => p.status === 'Paid' && (dataSource === 'All' || p.source === dataSource))
+  const scopedPayments = payments.filter(p => dataSource === 'All' || p.source === dataSource);
+  const totalTransaction = scopedPayments.length;
+  const totalProfit = scopedPayments
+    .filter(p => p.status === 'Paid')
     .reduce((sum, p) => sum + p.amount, 0);
+  const pendingAmount = scopedPayments
+    .filter(p => p.status === 'Pending')
+    .reduce((sum, p) => sum + p.amount, 0);
+
+  const handleAddPayment = (payment: Omit<Payment, 'id'>) => {
+    const newPayment = {
+      ...payment,
+      id: `P${String(payments.length + 1).padStart(3, '0')}`,
+    };
+    setPayments([...payments, newPayment]);
+    syncInsert('payments', newPayment);
+    setAddModalOpen(false);
+  };
+
+  const handleDeletePayment = () => {
+    if (selectedPayment) {
+      setPayments(payments.filter(p => p.id !== selectedPayment.id));
+      syncDelete('payments', selectedPayment.id);
+      setDeleteModalOpen(false);
+      setSelectedPayment(null);
+    }
+  };
+
+  const handleDownloadInvoice = (payment: Payment) => {
+    const content = [
+      '═══════════════════════════════════════════',
+      '           TELECOM SERVICES INVOICE         ',
+      '═══════════════════════════════════════════',
+      '',
+      `Invoice ID    : ${payment.invoiceId}`,
+      `Payment ID    : ${payment.id}`,
+      `Date          : ${payment.date}`,
+      '',
+      '───────────────────────────────────────────',
+      `Customer      : ${payment.userName}`,
+      `Customer ID   : ${payment.userId}`,
+      `Source        : ${payment.source}`,
+      '───────────────────────────────────────────',
+      '',
+      `Amount        : ₹${payment.amount.toLocaleString()}`,
+      `Method        : ${payment.method}`,
+      `Status        : ${payment.status}`,
+      '',
+      '═══════════════════════════════════════════',
+      'Thank you for using our services!',
+      '═══════════════════════════════════════════',
+    ].join('\n');
+
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${payment.invoiceId}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <h1 className={`text-3xl ${isDark ? 'text-white' : 'text-gray-900'}`}>
-        Payment Management
-      </h1>
+      <div className="flex items-center justify-between">
+        <h1 className={`text-3xl ${isDark ? 'text-white' : 'text-gray-900'}`}>
+          Payment Management
+        </h1>
+        <button
+          onClick={() => setAddModalOpen(true)}
+          className={`flex items-center gap-2 px-6 py-3 rounded-lg transition-all ${
+            isDark
+              ? 'bg-cyan-500 hover:bg-cyan-600 text-white'
+              : 'bg-cyan-600 hover:bg-cyan-700 text-white'
+          }`}
+        >
+          <Plus className="w-5 h-5" />
+          Add Payment
+        </button>
+      </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className={`p-6 rounded-xl border ${
           isDark
             ? 'bg-[#1e293b]/50 border-[#334155] backdrop-blur-xl'
@@ -93,7 +157,25 @@ export function Payment({ dataSource, theme }: PaymentProps) {
             ₹{totalProfit.toLocaleString()}
           </div>
           <div className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-            Total Profit
+            Total Collected
+          </div>
+        </div>
+
+        <div className={`p-6 rounded-xl border ${
+          isDark
+            ? 'bg-[#1e293b]/50 border-[#334155] backdrop-blur-xl'
+            : 'bg-white/80 border-gray-200 backdrop-blur-xl'
+        }`}>
+          <div className="flex items-center justify-between mb-4">
+            <div className="p-3 rounded-lg bg-yellow-500/20">
+              <DollarSign className="w-6 h-6 text-yellow-400" />
+            </div>
+          </div>
+          <div className={`text-3xl mb-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
+            ₹{pendingAmount.toLocaleString()}
+          </div>
+          <div className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+            Pending Amount
           </div>
         </div>
       </div>
@@ -216,31 +298,74 @@ export function Payment({ dataSource, theme }: PaymentProps) {
                         <Eye className="w-4 h-4" />
                       </button>
                       <button
+                        onClick={() => handleDownloadInvoice(payment)}
                         className={`p-2 rounded-lg transition-all ${
                           isDark
                             ? 'hover:bg-white/10 text-blue-400'
                             : 'hover:bg-gray-100 text-blue-600'
                         }`}
-                        title="Download"
+                        title="Download Invoice"
                       >
                         <Download className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedPayment(payment);
+                          setDeleteModalOpen(true);
+                        }}
+                        className={`p-2 rounded-lg transition-all ${
+                          isDark
+                            ? 'hover:bg-white/10 text-red-400'
+                            : 'hover:bg-gray-100 text-red-600'
+                        }`}
+                        title="Delete"
+                      >
+                        <DollarSign className="w-4 h-4" />
                       </button>
                     </div>
                   </td>
                 </tr>
               ))}
+              {filteredPayments.length === 0 && (
+                <tr>
+                  <td colSpan={8} className={`py-12 text-center ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                    No payments found
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* View Modal */}
+      {/* Modals */}
       {viewModalOpen && selectedPayment && (
         <ViewPaymentModal
           payment={selectedPayment}
           theme={theme}
           onClose={() => {
             setViewModalOpen(false);
+            setSelectedPayment(null);
+          }}
+        />
+      )}
+
+      {addModalOpen && (
+        <PaymentModal
+          theme={theme}
+          onClose={() => setAddModalOpen(false)}
+          onSave={handleAddPayment}
+        />
+      )}
+
+      {deleteModalOpen && selectedPayment && (
+        <DeleteConfirmModal
+          title="Delete Payment"
+          message={`Are you sure you want to delete payment ${selectedPayment.invoiceId}? This action cannot be undone.`}
+          theme={theme}
+          onConfirm={handleDeletePayment}
+          onCancel={() => {
+            setDeleteModalOpen(false);
             setSelectedPayment(null);
           }}
         />

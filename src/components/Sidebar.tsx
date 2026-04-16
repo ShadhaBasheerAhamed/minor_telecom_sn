@@ -1,4 +1,4 @@
-import { LayoutDashboard, Users, MessageSquare, UserPlus, CreditCard, Database, FileText, LogOut, Radio } from 'lucide-react';
+import { LayoutDashboard, Users, MessageSquare, UserPlus, CreditCard, Database, FileText, LogOut, Radio, Wrench } from 'lucide-react';
 import type { Page } from '../App';
 
 interface SidebarProps {
@@ -15,6 +15,7 @@ const navItems = [
   { id: 'payment' as Page, label: 'Payment', icon: CreditCard },
   { id: 'master-records' as Page, label: 'Master Records', icon: Database },
   { id: 'reports' as Page, label: 'Reports', icon: FileText },
+  { id: 'supabase-debug' as Page, label: 'Supabase Debug', icon: Wrench },
 ];
 
 export function Sidebar({ theme, currentPage, onPageChange }: SidebarProps) {

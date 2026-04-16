@@ -4,6 +4,7 @@ import type { DataSource } from '../../App';
 import { CustomerModal } from '../modals/CustomerModal';
 import { DeleteConfirmModal } from '../modals/DeleteConfirmModal';
 import { ViewCustomerModal } from '../modals/ViewCustomerModal';
+import { useDataStore } from '../../lib/dataStore';
 
 interface CustomersProps {
   dataSource: DataSource;
@@ -21,17 +22,9 @@ export interface Customer {
   joinDate: string;
 }
 
-const mockCustomers: Customer[] = [
-  { id: 'C001', name: 'John Doe', email: 'john@example.com', phone: '+91 98765 43210', plan: 'Premium', status: 'Active', source: 'BSNL', joinDate: '2024-01-15' },
-  { id: 'C002', name: 'Jane Smith', email: 'jane@example.com', phone: '+91 98765 43211', plan: 'Basic', status: 'Active', source: 'RMAX', joinDate: '2024-02-20' },
-  { id: 'C003', name: 'Mike Johnson', email: 'mike@example.com', phone: '+91 98765 43212', plan: 'Premium', status: 'Suspended', source: 'BSNL', joinDate: '2024-03-10' },
-  { id: 'C004', name: 'Sarah Williams', email: 'sarah@example.com', phone: '+91 98765 43213', plan: 'Standard', status: 'Active', source: 'RMAX', joinDate: '2024-03-25' },
-  { id: 'C005', name: 'David Brown', email: 'david@example.com', phone: '+91 98765 43214', plan: 'Premium', status: 'Expired', source: 'BSNL', joinDate: '2024-04-05' },
-];
-
 export function Customers({ dataSource, theme }: CustomersProps) {
   const isDark = theme === 'dark';
-  const [customers, setCustomers] = useState<Customer[]>(mockCustomers);
+  const { customers, setCustomers, syncInsert, syncUpdate, syncDelete } = useDataStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterPlan, setFilterPlan] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
@@ -56,11 +49,13 @@ export function Customers({ dataSource, theme }: CustomersProps) {
       id: `C${String(customers.length + 1).padStart(3, '0')}`,
     };
     setCustomers([...customers, newCustomer]);
+    syncInsert('customers', newCustomer);
     setModalMode(null);
   };
 
   const handleEditCustomer = (customer: Customer) => {
     setCustomers(customers.map(c => c.id === customer.id ? customer : c));
+    syncUpdate('customers', customer.id, customer);
     setModalMode(null);
     setSelectedCustomer(null);
   };
@@ -68,6 +63,7 @@ export function Customers({ dataSource, theme }: CustomersProps) {
   const handleDeleteCustomer = () => {
     if (selectedCustomer) {
       setCustomers(customers.filter(c => c.id !== selectedCustomer.id));
+      syncDelete('customers', selectedCustomer.id);
       setDeleteModalOpen(false);
       setSelectedCustomer(null);
     }

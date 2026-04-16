@@ -4,6 +4,7 @@ import type { DataSource } from '../../App';
 import { ComplaintModal } from '../modals/ComplaintModal';
 import { ViewComplaintModal } from '../modals/ViewComplaintModal';
 import { DeleteConfirmModal } from '../modals/DeleteConfirmModal';
+import { useDataStore } from '../../lib/dataStore';
 
 interface ComplaintsProps {
   dataSource: DataSource;
@@ -23,16 +24,9 @@ export interface Complaint {
   source: 'BSNL' | 'RMAX';
 }
 
-const mockComplaints: Complaint[] = [
-  { id: 'T001', userId: 'C001', userName: 'John Doe', subject: 'Internet Connectivity Issue', department: 'Technical', priority: 'High', status: 'In Progress', dateSubmitted: '2024-11-10', description: 'No internet connection for 2 days', source: 'BSNL' },
-  { id: 'T002', userId: 'C002', userName: 'Jane Smith', subject: 'Billing Discrepancy', department: 'Billing', priority: 'Medium', status: 'Pending', dateSubmitted: '2024-11-09', description: 'Overcharged in last invoice', source: 'RMAX' },
-  { id: 'T003', userId: 'C003', userName: 'Mike Johnson', subject: 'Slow Speed', department: 'Technical', priority: 'Low', status: 'Solved', dateSubmitted: '2024-11-08', description: 'Internet speed is very slow', source: 'BSNL' },
-  { id: 'T004', userId: 'C004', userName: 'Sarah Williams', subject: 'Router Not Working', department: 'Technical', priority: 'Urgent', status: 'In Progress', dateSubmitted: '2024-11-07', description: 'Router stopped working suddenly', source: 'RMAX' },
-];
-
 export function Complaints({ dataSource, theme }: ComplaintsProps) {
   const isDark = theme === 'dark';
-  const [complaints, setComplaints] = useState<Complaint[]>(mockComplaints);
+  const { complaints, setComplaints, syncInsert, syncUpdate, syncDelete } = useDataStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('All');
   
@@ -55,11 +49,13 @@ export function Complaints({ dataSource, theme }: ComplaintsProps) {
       id: `T${String(complaints.length + 1).padStart(3, '0')}`,
     };
     setComplaints([...complaints, newComplaint]);
+    syncInsert('complaints', newComplaint);
     setModalMode(null);
   };
 
   const handleEditComplaint = (complaint: Complaint) => {
     setComplaints(complaints.map(c => c.id === complaint.id ? complaint : c));
+    syncUpdate('complaints', complaint.id, complaint);
     setModalMode(null);
     setSelectedComplaint(null);
   };
@@ -67,6 +63,7 @@ export function Complaints({ dataSource, theme }: ComplaintsProps) {
   const handleDeleteComplaint = () => {
     if (selectedComplaint) {
       setComplaints(complaints.filter(c => c.id !== selectedComplaint.id));
+      syncDelete('complaints', selectedComplaint.id);
       setDeleteModalOpen(false);
       setSelectedComplaint(null);
     }

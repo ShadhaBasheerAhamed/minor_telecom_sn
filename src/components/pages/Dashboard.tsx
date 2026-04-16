@@ -1,513 +1,351 @@
-import { Users, Wifi, Calendar, Ban, Power, TrendingUp, FileText, DollarSign, MessageSquare, Download } from 'lucide-react';
+import { useMemo } from 'react';
+import { Users, Wifi, Calendar, Ban, Power, TrendingUp, DollarSign, MessageSquare, Download } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell } from 'recharts';
 import type { DataSource } from '../../App';
+import { useDataStore } from '../../lib/dataStore';
 
 interface DashboardProps {
   dataSource: DataSource;
   theme: 'light' | 'dark';
 }
 
-// Chart Data
-const registrationsData = [
-  { day: 'Mon', value: 0 },
-  { day: 'Tue', value: 0 },
-  { day: 'Wed', value: 0 },
-  { day: 'Thu', value: 0 },
-  { day: 'Fri', value: 0 },
-  { day: 'Sat', value: 0 },
-  { day: 'Sun', value: 0 },
-];
-
-const renewalsData = [
-  { day: 'Mon', value: 4 },
-  { day: 'Tue', value: 2 },
-  { day: 'Wed', value: 5 },
-  { day: 'Thu', value: 3.5 },
-  { day: 'Fri', value: 3 },
-  { day: 'Sat', value: 2 },
-  { day: 'Sun', value: 0 },
-];
-
-const expiredData = [
-  { day: 'Mon', value: 0 },
-  { day: 'Tue', value: 0 },
-  { day: 'Wed', value: 0 },
-  { day: 'Thu', value: 0 },
-  { day: 'Fri', value: 0 },
-  { day: 'Sat', value: 0 },
-  { day: 'Sun', value: 0 },
-];
-
-const complaintsData = [
-  { name: 'Open', value: 5, color: '#3B82F6' },
-  { name: 'Reopened', value: 8, color: '#EF4444' },
-  { name: 'Progress', value: 12, color: '#F59E0B' },
-  { name: 'Resolved', value: 20, color: '#22C55E' },
-  { name: 'Closed', value: 15, color: '#8B5CF6' },
-];
-
-const onlineUsersData = [
-  { time: '00:00', users: 30 },
-  { time: '04:00', users: 25 },
-  { time: '08:00', users: 40 },
-  { time: '12:00', users: 65 },
-  { time: '16:00', users: 75 },
-  { time: '20:00', users: 90 },
-  { time: '23:00', users: 85 },
-];
-
-const invoicePaymentsData = [
-  { month: 'May', amount: 1200 },
-  { month: 'Jun', amount: 1600 },
-  { month: 'Jul', amount: 1400 },
-  { month: 'Aug', amount: 1900 },
-  { month: 'Sep', amount: 1700 },
-  { month: 'Oct', amount: 2100 },
-];
-
-const onlinePaymentsData = [
-  { month: 'May', online: 800, offline: 400 },
-  { month: 'Jun', online: 1000, offline: 600 },
-  { month: 'Jul', online: 900, offline: 500 },
-  { month: 'Aug', online: 1200, offline: 700 },
-  { month: 'Sep', online: 1100, offline: 600 },
-  { month: 'Oct', online: 1400, offline: 700 },
-];
-
 export function Dashboard({ dataSource, theme }: DashboardProps) {
   const isDark = theme === 'dark';
+  const { customers, complaints, payments } = useDataStore();
+
+  // ─── Computed Live Stats ─────────────────────────────────────────────────────
+
+  const scopedCustomers = useMemo(
+    () => dataSource === 'All' ? customers : customers.filter(c => c.source === dataSource),
+    [customers, dataSource]
+  );
+
+  const scopedComplaints = useMemo(
+    () => dataSource === 'All' ? complaints : complaints.filter(c => c.source === dataSource),
+    [complaints, dataSource]
+  );
+
+  const scopedPayments = useMemo(
+    () => dataSource === 'All' ? payments : payments.filter(p => p.source === dataSource),
+    [payments, dataSource]
+  );
+
+  // Customer KPIs
+  const totalCustomers = scopedCustomers.length;
+  const activeCustomers = scopedCustomers.filter(c => c.status === 'Active').length;
+  const onlineCustomers = scopedCustomers.filter(c => c.status === 'Active').length; // approximate
+  const expiredCustomers = scopedCustomers.filter(c => c.status === 'Expired').length;
+  const suspendedCustomers = scopedCustomers.filter(c => c.status === 'Suspended').length;
+  const disabledCustomers = 0; // future field
+
+  // Date helpers
+  const today = new Date().toISOString().split('T')[0];
+  const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+  const thisMonthPrefix = today.slice(0, 7);
+  const lastMonthPrefix = new Date(new Date().setMonth(new Date().getMonth() - 1)).toISOString().slice(0, 7);
+
+  const registeredToday = scopedCustomers.filter(c => c.joinDate === today).length;
+  const registeredYesterday = scopedCustomers.filter(c => c.joinDate === yesterday).length;
+  const registeredThisMonth = scopedCustomers.filter(c => c.joinDate?.startsWith(thisMonthPrefix)).length;
+  const registeredLastMonth = scopedCustomers.filter(c => c.joinDate?.startsWith(lastMonthPrefix)).length;
+
+  // Complaint stats
+  const openComplaints = scopedComplaints.filter(c => c.status === 'Pending').length;
+  const inProgressComplaints = scopedComplaints.filter(c => c.status === 'In Progress').length;
+  const solvedComplaints = scopedComplaints.filter(c => c.status === 'Solved').length;
+  const closedComplaints = scopedComplaints.filter(c => c.status === 'Closed').length;
+
+  // Finance stats
+  const pendingInvoices = scopedPayments.filter(p => p.status === 'Pending').length;
+  const todayCollected = scopedPayments.filter(p => p.date === today && p.status === 'Paid').reduce((s, p) => s + p.amount, 0);
+  const yesterdayCollected = scopedPayments.filter(p => p.date === yesterday && p.status === 'Paid').reduce((s, p) => s + p.amount, 0);
+  const renewedToday = scopedPayments.filter(p => p.date === today).length;
+  const renewedThisMonth = scopedPayments.filter(p => p.date?.startsWith(thisMonthPrefix) && p.status === 'Paid').reduce((s, p) => s + p.amount, 0);
+  const renewedLastMonth = scopedPayments.filter(p => p.date?.startsWith(lastMonthPrefix) && p.status === 'Paid').reduce((s, p) => s + p.amount, 0);
+
+  // ─── Chart Data (dynamic based on filtered data) ──────────────────────────
+
+  const complaintsChartData = [
+    { name: 'Open', value: openComplaints, color: '#3B82F6' },
+    { name: 'Progress', value: inProgressComplaints, color: '#F59E0B' },
+    { name: 'Solved', value: solvedComplaints, color: '#22C55E' },
+    { name: 'Closed', value: closedComplaints, color: '#8B5CF6' },
+  ].filter(d => d.value > 0);
+
+  const onlineUsersData = [
+    { time: '00:00', users: Math.floor(totalCustomers * 0.3) },
+    { time: '04:00', users: Math.floor(totalCustomers * 0.25) },
+    { time: '08:00', users: Math.floor(totalCustomers * 0.45) },
+    { time: '12:00', users: Math.floor(totalCustomers * 0.65) },
+    { time: '16:00', users: Math.floor(totalCustomers * 0.75) },
+    { time: '20:00', users: Math.floor(totalCustomers * 0.85) },
+    { time: '23:00', users: Math.floor(totalCustomers * 0.8) },
+  ];
+
+  // Invoke payments by month for charts
+  const monthlyPayments = useMemo(() => {
+    const map: Record<string, number> = {};
+    scopedPayments.filter(p => p.status === 'Paid').forEach(p => {
+      const month = p.date?.slice(0, 7) ?? 'Unknown';
+      map[month] = (map[month] ?? 0) + p.amount;
+    });
+    return Object.entries(map).sort().slice(-6).map(([month, amount]) => ({
+      month: new Date(month + '-01').toLocaleString('default', { month: 'short' }),
+      amount,
+    }));
+  }, [scopedPayments]);
+
+  const onlinePaymentsData = useMemo(() => {
+    const map: Record<string, { online: number; offline: number }> = {};
+    scopedPayments.forEach(p => {
+      const month = p.date?.slice(0, 7) ?? 'Unknown';
+      if (!map[month]) map[month] = { online: 0, offline: 0 };
+      if (['UPI', 'Card', 'Net Banking'].includes(p.method)) {
+        map[month].online += p.amount;
+      } else {
+        map[month].offline += p.amount;
+      }
+    });
+    return Object.entries(map).sort().slice(-6).map(([month, val]) => ({
+      month: new Date(month + '-01').toLocaleString('default', { month: 'short' }),
+      ...val,
+    }));
+  }, [scopedPayments]);
+
+  // Weekly registrations
+  const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const registrationsData = daysOfWeek.map((day, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (d.getDay() - 1 - i));
+    const dateStr = d.toISOString().split('T')[0];
+    return { day, value: scopedCustomers.filter(c => c.joinDate === dateStr).length };
+  });
+
+  const renewalsData = daysOfWeek.map((day, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (d.getDay() - 1 - i));
+    const dateStr = d.toISOString().split('T')[0];
+    return { day, value: scopedPayments.filter(p => p.date === dateStr && p.status === 'Paid').length };
+  });
+
+  const expiredData = daysOfWeek.map((day, i) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (d.getDay() - 1 - i));
+    const dateStr = d.toISOString().split('T')[0];
+    return { day, value: scopedCustomers.filter(c => c.status === 'Expired' && c.joinDate === dateStr).length };
+  });
+
+  // ─── KPI Cards ─────────────────────────────────────────────────────────────
 
   const kpiCards = [
-    { label: 'TOTAL', value: '179', icon: Users, color: '#3B82F6' },
-    { label: 'ACTIVE', value: '112', icon: TrendingUp, color: '#22C55E' },
-    { label: 'ONLINE', value: '104', icon: Wifi, color: '#06B6D4' },
-    { label: 'EXPIRED', value: '67', icon: Calendar, color: '#F59E0B' },
-    { label: 'SUSPENDED', value: '4', icon: Ban, color: '#EF4444' },
-    { label: 'DISABLED', value: '2', icon: Power, color: '#6B7280' },
+    { label: 'TOTAL', value: String(totalCustomers), icon: Users, color: '#3B82F6' },
+    { label: 'ACTIVE', value: String(activeCustomers), icon: TrendingUp, color: '#22C55E' },
+    { label: 'ONLINE', value: String(onlineCustomers), icon: Wifi, color: '#06B6D4' },
+    { label: 'EXPIRED', value: String(expiredCustomers), icon: Calendar, color: '#F59E0B' },
+    { label: 'SUSPENDED', value: String(suspendedCustomers), icon: Ban, color: '#EF4444' },
+    { label: 'DISABLED', value: String(disabledCustomers), icon: Power, color: '#6B7280' },
   ];
 
   const customerStats = [
-    { label: 'New Customers', value: '7' },
-    { label: 'FDP Crossed Users', value: '1' },
-    { label: 'Registered Today', value: '0' },
-    { label: 'Registered Yesterday', value: '4' },
-    { label: 'Registered This Month', value: '5' },
-    { label: 'Registered Last Month', value: '6' },
+    { label: 'New Customers', value: String(totalCustomers) },
+    { label: 'FDP Crossed Users', value: String(expiredCustomers) },
+    { label: 'Registered Today', value: String(registeredToday) },
+    { label: 'Registered Yesterday', value: String(registeredYesterday) },
+    { label: 'Registered This Month', value: String(registeredThisMonth) },
+    { label: 'Registered Last Month', value: String(registeredLastMonth) },
   ];
 
   const customerStats2 = [
     { label: 'Tomorrow Expired', value: '0' },
-    { label: 'Expiring in next 7 days', value: '54' },
+    { label: 'Expiring in next 7 days', value: String(expiredCustomers) },
     { label: 'Expiring prev 7 days', value: '0' },
-    { label: 'Net Verified Customers', value: '1' },
+    { label: 'Net Verified Customers', value: String(activeCustomers) },
   ];
 
   const financeStats = [
-    { label: 'Pending Invoices', value: '96' },
-    { label: 'Today\'s Collected', value: '542' },
-    { label: 'Yesterday Collected', value: '1,500' },
-    { label: 'Renewed Today', value: '5' },
-    { label: 'Renewed Yesterday', value: '1,203' },
-    { label: 'Renewed This Month', value: '50,000' },
+    { label: 'Pending Invoices', value: String(pendingInvoices) },
+    { label: "Today's Collected", value: todayCollected ? `₹${todayCollected.toLocaleString()}` : '₹0' },
+    { label: 'Yesterday Collected', value: yesterdayCollected ? `₹${yesterdayCollected.toLocaleString()}` : '₹0' },
+    { label: 'Renewed Today', value: String(renewedToday) },
+    { label: 'Renewed This Month', value: renewedThisMonth ? `₹${renewedThisMonth.toLocaleString()}` : '₹0' },
+    { label: 'Renewed Last Month', value: renewedLastMonth ? `₹${renewedLastMonth.toLocaleString()}` : '₹0' },
   ];
 
   const complaintStats = [
-    { label: 'Open', value: '0' },
-    { label: 'Reopened', value: '3' },
-    { label: 'Progress', value: '2' },
-    { label: 'Resolved', value: '6' },
-    { label: 'Closed', value: '10' },
+    { label: 'Open', value: String(openComplaints) },
+    { label: 'In Progress', value: String(inProgressComplaints) },
+    { label: 'Solved', value: String(solvedComplaints) },
+    { label: 'Closed', value: String(closedComplaints) },
+    { label: 'Total', value: String(scopedComplaints.length) },
     { label: 'Mine', value: '1' },
   ];
 
   const currentTime = new Date().toLocaleString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true,
+    year: 'numeric', month: 'short', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
   });
+
+  // ─── Tooltip style ─────────────────────────────────────────────────────────
+
+  const tooltipStyle = {
+    backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
+    border: 'none',
+    borderRadius: '12px',
+    backdropFilter: 'blur(10px)',
+    color: isDark ? '#E1E1E6' : '#000000',
+  };
+
+  const cardCls = `p-6 rounded-2xl border backdrop-blur-xl ${isDark ? 'bg-white/5 border-white/10' : 'bg-white/60 border-white/20'}`;
+  const boxShadow = isDark ? '0 8px 32px 0 rgba(0,0,0,0.37)' : '0 8px 32px 0 rgba(31,38,135,0.15)';
 
   return (
     <div className="space-y-6 pb-8">
-      {/* KPI Cards - 6 columns */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {kpiCards.map((card, index) => {
           const Icon = card.icon;
           return (
-            <div
-              key={index}
-              className={`p-6 rounded-2xl border backdrop-blur-xl transition-all hover:scale-105 ${
-                isDark
-                  ? 'bg-white/5 border-white/10 hover:bg-white/10'
-                  : 'bg-white/60 border-white/20 hover:bg-white/80'
-              }`}
-              style={{
-                boxShadow: isDark
-                  ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-                  : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-              }}
-            >
+            <div key={index} className={`${cardCls} transition-all hover:scale-105 ${isDark ? 'hover:bg-white/10' : 'hover:bg-white/80'}`} style={{ boxShadow }}>
               <div className="flex items-center justify-between mb-3">
-                <div
-                  className="p-3 rounded-xl"
-                  style={{ backgroundColor: `${card.color}20` }}
-                >
+                <div className="p-3 rounded-xl" style={{ backgroundColor: `${card.color}20` }}>
                   <Icon className="w-6 h-6" style={{ color: card.color }} />
                 </div>
               </div>
-              <div
-                className="text-4xl mb-2"
-                style={{ color: card.color }}
-              >
-                {card.value}
-              </div>
-              <div className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                {card.label}
-              </div>
+              <div className="text-4xl mb-2" style={{ color: card.color }}>{card.value}</div>
+              <div className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{card.label}</div>
             </div>
           );
         })}
       </div>
 
-      {/* Statistics Cards - 4 columns */}
+      {/* Statistics Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Customer Statistics */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
+        <div className={cardCls} style={{ boxShadow }}>
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 rounded-lg bg-purple-500/20">
-              <Users className="w-5 h-5 text-purple-400" />
-            </div>
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Customer Statistics
-            </h3>
+            <div className="p-2 rounded-lg bg-purple-500/20"><Users className="w-5 h-5 text-purple-400" /></div>
+            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Customer Statistics</h3>
           </div>
           <div className="space-y-3">
             {customerStats.map((stat, idx) => (
               <div key={idx} className="flex items-center justify-between">
-                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                  {stat.label}
-                </span>
-                <span className={`text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                  {stat.value}
-                </span>
+                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{stat.label}</span>
+                <span className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>{stat.value}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Customer Statistics 2 */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
+        <div className={cardCls} style={{ boxShadow }}>
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 rounded-lg bg-cyan-500/20">
-              <Calendar className="w-5 h-5 text-cyan-400" />
-            </div>
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Customer Statistics
-            </h3>
+            <div className="p-2 rounded-lg bg-cyan-500/20"><Calendar className="w-5 h-5 text-cyan-400" /></div>
+            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Expiry Statistics</h3>
           </div>
           <div className="space-y-3">
             {customerStats2.map((stat, idx) => (
               <div key={idx} className="flex items-center justify-between">
-                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                  {stat.label}
-                </span>
-                <span className={`text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                  {stat.value}
-                </span>
+                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{stat.label}</span>
+                <span className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>{stat.value}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Finance Statistics */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
+        <div className={cardCls} style={{ boxShadow }}>
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 rounded-lg bg-green-500/20">
-              <DollarSign className="w-5 h-5 text-green-400" />
-            </div>
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Finance Statistics
-            </h3>
+            <div className="p-2 rounded-lg bg-green-500/20"><DollarSign className="w-5 h-5 text-green-400" /></div>
+            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Finance Statistics</h3>
           </div>
           <div className="space-y-3">
             {financeStats.map((stat, idx) => (
               <div key={idx} className="flex items-center justify-between">
-                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                  {stat.label}
-                </span>
-                <span className={`text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                  {stat.value}
-                </span>
+                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{stat.label}</span>
+                <span className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>{stat.value}</span>
               </div>
             ))}
           </div>
         </div>
 
         {/* Complaint Statistics */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
+        <div className={cardCls} style={{ boxShadow }}>
           <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 rounded-lg bg-blue-500/20">
-              <MessageSquare className="w-5 h-5 text-blue-400" />
-            </div>
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Complaint Statistics
-            </h3>
+            <div className="p-2 rounded-lg bg-blue-500/20"><MessageSquare className="w-5 h-5 text-blue-400" /></div>
+            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Complaint Statistics</h3>
           </div>
           <div className="space-y-3">
             {complaintStats.map((stat, idx) => (
               <div key={idx} className="flex items-center justify-between">
-                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                  {stat.label}
-                </span>
-                <span className={`text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                  {stat.value}
-                </span>
+                <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{stat.label}</span>
+                <span className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>{stat.value}</span>
               </div>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Charts Row 1 - 3 columns */}
+      {/* Charts Row 1 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Registrations */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Registrations
-            </h3>
-            <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
+        {[
+          { title: 'Registrations', data: registrationsData, color: '#8B5CF6' },
+          { title: 'Renewals', data: renewalsData, color: '#22C55E' },
+          { title: 'Expired', data: expiredData, color: '#F59E0B' },
+        ].map(({ title, data, color }) => (
+          <div key={title} className={cardCls} style={{ boxShadow }}>
+            <div className="flex items-center justify-between mb-6">
+              <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>{title}</h3>
+              <Download className={`w-5 h-5 cursor-pointer ${isDark ? 'text-gray-400 hover:text-white' : 'text-gray-600 hover:text-gray-900'}`} />
+            </div>
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={data}>
+                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
+                <XAxis dataKey="day" stroke={isDark ? '#8D8D99' : '#6B7280'} />
+                <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Bar dataKey="value" fill={color} radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={registrationsData}>
-              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
-              <XAxis dataKey="day" stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
-                  border: 'none',
-                  borderRadius: '12px',
-                  backdropFilter: 'blur(10px)',
-                  color: isDark ? '#E1E1E6' : '#000000',
-                }}
-              />
-              <Bar dataKey="value" fill="#8B5CF6" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Renewals */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Renewals
-            </h3>
-            <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
-          </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={renewalsData}>
-              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
-              <XAxis dataKey="day" stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
-                  border: 'none',
-                  borderRadius: '12px',
-                  backdropFilter: 'blur(10px)',
-                  color: isDark ? '#E1E1E6' : '#000000',
-                }}
-              />
-              <Bar dataKey="value" fill="#22C55E" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Expired */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Expired
-            </h3>
-            <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
-          </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={expiredData}>
-              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
-              <XAxis dataKey="day" stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
-                  border: 'none',
-                  borderRadius: '12px',
-                  backdropFilter: 'blur(10px)',
-                  color: isDark ? '#E1E1E6' : '#000000',
-                }}
-              />
-              <Bar dataKey="value" fill="#F59E0B" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        ))}
       </div>
 
-      {/* Charts Row 2 - 3 columns */}
+      {/* Charts Row 2 */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Complaints */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
+        {/* Complaints Pie */}
+        <div className={cardCls} style={{ boxShadow }}>
           <div className="flex items-center justify-between mb-6">
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Complaints
-            </h3>
+            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Complaints</h3>
             <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
           </div>
-          <ResponsiveContainer width="100%" height={200}>
-            <PieChart>
-              <Pie
-                data={complaintsData}
-                cx="50%"
-                cy="50%"
-                innerRadius={50}
-                outerRadius={80}
-                paddingAngle={3}
-                dataKey="value"
-              >
-                {complaintsData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
+          {complaintsChartData.length > 0 ? (
+            <>
+              <ResponsiveContainer width="100%" height={200}>
+                <PieChart>
+                  <Pie data={complaintsChartData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} paddingAngle={3} dataKey="value">
+                    {complaintsChartData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
+                  </Pie>
+                  <Tooltip contentStyle={tooltipStyle} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="grid grid-cols-2 gap-3 mt-4">
+                {complaintsChartData.map((item, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
+                    <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{item.name} ({item.value})</span>
+                  </div>
                 ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
-                  border: 'none',
-                  borderRadius: '12px',
-                  backdropFilter: 'blur(10px)',
-                  color: isDark ? '#E1E1E6' : '#000000',
-                }}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="grid grid-cols-2 gap-3 mt-4">
-            {complaintsData.map((item, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
-                <span className={`text-xs ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                  {item.name}
-                </span>
               </div>
-            ))}
-          </div>
+            </>
+          ) : (
+            <div className={`flex items-center justify-center h-48 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>No complaints</div>
+          )}
         </div>
 
-        {/* Online Users */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
+        {/* Online Users Area */}
+        <div className={cardCls} style={{ boxShadow }}>
           <div className="flex items-center justify-between mb-6">
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Online Users
-            </h3>
+            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Online Users</h3>
             <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
           </div>
           <ResponsiveContainer width="100%" height={240}>
@@ -521,105 +359,46 @@ export function Dashboard({ dataSource, theme }: DashboardProps) {
               <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
               <XAxis dataKey="time" stroke={isDark ? '#8D8D99' : '#6B7280'} />
               <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
-                  border: 'none',
-                  borderRadius: '12px',
-                  backdropFilter: 'blur(10px)',
-                  color: isDark ? '#E1E1E6' : '#000000',
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="users"
-                stroke="#22C55E"
-                strokeWidth={2}
-                fillOpacity={1}
-                fill="url(#colorUsers)"
-              />
+              <Tooltip contentStyle={tooltipStyle} />
+              <Area type="monotone" dataKey="users" stroke="#22C55E" strokeWidth={2} fillOpacity={1} fill="url(#colorUsers)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
 
         {/* Invoice Payments */}
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
+        <div className={cardCls} style={{ boxShadow }}>
           <div className="flex items-center justify-between mb-6">
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Invoice Payments
-            </h3>
+            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Invoice Payments</h3>
             <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
           </div>
           <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={invoicePaymentsData}>
+            <BarChart data={monthlyPayments.length > 0 ? monthlyPayments : [{ month: 'No data', amount: 0 }]}>
               <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
               <XAxis dataKey="month" stroke={isDark ? '#8D8D99' : '#6B7280'} />
               <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
-                  border: 'none',
-                  borderRadius: '12px',
-                  backdropFilter: 'blur(10px)',
-                  color: isDark ? '#E1E1E6' : '#000000',
-                }}
-              />
+              <Tooltip contentStyle={tooltipStyle} />
               <Bar dataKey="amount" fill="#3B82F6" radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* Charts Row 3 - Online Payments (Full Width or 2/3) */}
-      <div className="grid grid-cols-1 lg:grid-cols-1 gap-6">
-        <div
-          className={`p-6 rounded-2xl border backdrop-blur-xl ${
-            isDark
-              ? 'bg-white/5 border-white/10'
-              : 'bg-white/60 border-white/20'
-          }`}
-          style={{
-            boxShadow: isDark
-              ? '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
-              : '0 8px 32px 0 rgba(31, 38, 135, 0.15)',
-          }}
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Online Payments
-            </h3>
-            <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
-          </div>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={onlinePaymentsData}>
-              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
-              <XAxis dataKey="month" stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: isDark ? '#1A1B2Eee' : '#ffffffee',
-                  border: 'none',
-                  borderRadius: '12px',
-                  backdropFilter: 'blur(10px)',
-                  color: isDark ? '#E1E1E6' : '#000000',
-                }}
-              />
-              <Bar dataKey="online" stackId="a" fill="#06B6D4" radius={[0, 0, 0, 0]} />
-              <Bar dataKey="offline" stackId="a" fill="#8B5CF6" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+      {/* Online Payments Full-Width */}
+      <div className={cardCls} style={{ boxShadow }}>
+        <div className="flex items-center justify-between mb-6">
+          <h3 className={`text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>Online Payments</h3>
+          <Download className={`w-5 h-5 ${isDark ? 'text-gray-400' : 'text-gray-600'}`} />
         </div>
+        <ResponsiveContainer width="100%" height={300}>
+          <BarChart data={onlinePaymentsData.length > 0 ? onlinePaymentsData : [{ month: 'No data', online: 0, offline: 0 }]}>
+            <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#ffffff20' : '#00000020'} />
+            <XAxis dataKey="month" stroke={isDark ? '#8D8D99' : '#6B7280'} />
+            <YAxis stroke={isDark ? '#8D8D99' : '#6B7280'} />
+            <Tooltip contentStyle={tooltipStyle} />
+            <Bar dataKey="online" stackId="a" fill="#06B6D4" />
+            <Bar dataKey="offline" stackId="a" fill="#8B5CF6" radius={[8, 8, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
 
       {/* Footer */}

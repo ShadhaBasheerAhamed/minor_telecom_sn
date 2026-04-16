@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Plus, Search, Edit, Trash2 } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Eye } from 'lucide-react';
 import type { DataSource } from '../../App';
 import { LeadModal } from '../modals/LeadModal';
 import { DeleteConfirmModal } from '../modals/DeleteConfirmModal';
+import { useDataStore } from '../../lib/dataStore';
 
 interface LeadsProps {
   dataSource: DataSource;
@@ -21,16 +22,9 @@ export interface Lead {
   notes: string;
 }
 
-const mockLeads: Lead[] = [
-  { id: 'L001', name: 'Alice Johnson', company: 'Tech Corp', email: 'alice@techcorp.com', phone: '+91 98765 11111', funnel: 'Qualified', status: 'Hot', source: 'BSNL', notes: 'Interested in premium plans' },
-  { id: 'L002', name: 'Bob Williams', company: 'Startup Inc', email: 'bob@startup.com', phone: '+91 98765 22222', funnel: 'Contacted', status: 'Warm', source: 'RMAX', notes: 'Looking for bulk deals' },
-  { id: 'L003', name: 'Carol Davis', company: 'Enterprise Ltd', email: 'carol@enterprise.com', phone: '+91 98765 33333', funnel: 'New', status: 'Cold', source: 'BSNL', notes: 'Requested quote' },
-  { id: 'L004', name: 'David Miller', company: 'Solutions Co', email: 'david@solutions.com', phone: '+91 98765 44444', funnel: 'Negotiating', status: 'Hot', source: 'RMAX', notes: 'In final discussion' },
-];
-
 export function Leads({ dataSource, theme }: LeadsProps) {
   const isDark = theme === 'dark';
-  const [leads, setLeads] = useState<Lead[]>(mockLeads);
+  const { leads, setLeads, syncInsert, syncUpdate, syncDelete } = useDataStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterFunnel, setFilterFunnel] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
@@ -38,6 +32,7 @@ export function Leads({ dataSource, theme }: LeadsProps) {
   const [modalMode, setModalMode] = useState<'add' | 'edit' | null>(null);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [viewModalOpen, setViewModalOpen] = useState(false);
 
   const filteredLeads = leads.filter(lead => {
     const matchesSearch = lead.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -54,11 +49,13 @@ export function Leads({ dataSource, theme }: LeadsProps) {
       id: `L${String(leads.length + 1).padStart(3, '0')}`,
     };
     setLeads([...leads, newLead]);
+    syncInsert('leads', newLead);
     setModalMode(null);
   };
 
   const handleEditLead = (lead: Lead) => {
     setLeads(leads.map(l => l.id === lead.id ? lead : l));
+    syncUpdate('leads', lead.id, lead);
     setModalMode(null);
     setSelectedLead(null);
   };
@@ -66,6 +63,7 @@ export function Leads({ dataSource, theme }: LeadsProps) {
   const handleDeleteLead = () => {
     if (selectedLead) {
       setLeads(leads.filter(l => l.id !== selectedLead.id));
+      syncDelete('leads', selectedLead.id);
       setDeleteModalOpen(false);
       setSelectedLead(null);
     }
@@ -231,6 +229,20 @@ export function Leads({ dataSource, theme }: LeadsProps) {
                       <button
                         onClick={() => {
                           setSelectedLead(lead);
+                          setViewModalOpen(true);
+                        }}
+                        className={`p-2 rounded-lg transition-all ${
+                          isDark
+                            ? 'hover:bg-white/10 text-cyan-400'
+                            : 'hover:bg-gray-100 text-cyan-600'
+                        }`}
+                        title="View"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedLead(lead);
                           setModalMode('edit');
                         }}
                         className={`p-2 rounded-lg transition-all ${
@@ -290,6 +302,36 @@ export function Leads({ dataSource, theme }: LeadsProps) {
             setSelectedLead(null);
           }}
         />
+      )}
+
+      {/* View Lead Details Modal */}
+      {viewModalOpen && selectedLead && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => { setViewModalOpen(false); setSelectedLead(null); }} />
+          <div className={`relative w-full max-w-lg rounded-2xl border p-8 shadow-2xl ${isDark ? 'bg-[#1e293b] border-[#334155]' : 'bg-white border-gray-200'}`}>
+            <div className="flex items-center justify-between mb-6">
+              <h2 className={`text-2xl font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>Lead Details</h2>
+              <button onClick={() => { setViewModalOpen(false); setSelectedLead(null); }} className={`p-2 rounded-lg ${isDark ? 'hover:bg-white/10 text-gray-400' : 'hover:bg-gray-100 text-gray-600'}`}>✕</button>
+            </div>
+            <div className="space-y-4">
+              {[
+                { label: 'Name', value: selectedLead.name },
+                { label: 'Company', value: selectedLead.company },
+                { label: 'Email', value: selectedLead.email },
+                { label: 'Phone', value: selectedLead.phone },
+                { label: 'Funnel Stage', value: selectedLead.funnel },
+                { label: 'Lead Status', value: selectedLead.status },
+                { label: 'Source', value: selectedLead.source },
+                { label: 'Notes', value: selectedLead.notes || '—' },
+              ].map(({ label, value }) => (
+                <div key={label} className="flex justify-between">
+                  <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{label}</span>
+                  <span className={`text-sm font-medium ${isDark ? 'text-white' : 'text-gray-900'}`}>{value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

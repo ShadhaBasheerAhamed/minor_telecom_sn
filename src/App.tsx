@@ -8,11 +8,13 @@ import { Leads } from './components/pages/Leads';
 import { Payment } from './components/pages/Payment';
 import { MasterRecords } from './components/pages/MasterRecords';
 import { Reports } from './components/pages/Reports';
+import { SupabaseDebug } from './components/pages/SupabaseDebug';
+import { DataStoreProvider } from './lib/dataStore';
 
 export type DataSource = 'All' | 'BSNL' | 'RMAX';
-export type Page = 'dashboard' | 'customers' | 'complaints' | 'leads' | 'payment' | 'master-records' | 'reports';
+export type Page = 'dashboard' | 'customers' | 'complaints' | 'leads' | 'payment' | 'master-records' | 'reports' | 'supabase-debug';
 
-export default function App() {
+function AppInner() {
   const [theme, setTheme] = useState<'light' | 'dark'>('dark');
   const [dataSource, setDataSource] = useState<DataSource>('All');
   const [currentPage, setCurrentPage] = useState<Page>('dashboard');
@@ -37,6 +39,8 @@ export default function App() {
         return <MasterRecords dataSource={dataSource} theme={theme} />;
       case 'reports':
         return <Reports dataSource={dataSource} theme={theme} />;
+      case 'supabase-debug':
+        return <SupabaseDebug theme={theme} />;
       default:
         return <Dashboard dataSource={dataSource} theme={theme} />;
     }
@@ -63,5 +67,13 @@ export default function App() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <DataStoreProvider>
+      <AppInner />
+    </DataStoreProvider>
   );
 }
